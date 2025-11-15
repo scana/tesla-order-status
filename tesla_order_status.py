@@ -6,8 +6,23 @@ import hashlib
 import requests
 import webbrowser
 import urllib.parse
+from pathlib import Path
 
 from tesla_stores import TeslaStore
+from telegram_notifier import TelegramNotifier
+
+# Load environment variables from .env file if it exists
+def load_env_file():
+    env_file = Path('.env')
+    if env_file.exists():
+        with open(env_file) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    key, value = line.split('=', 1)
+                    os.environ[key.strip()] = value.strip()
+
+load_env_file()
 
 # Define constants
 CLIENT_ID = 'ownerapi'
@@ -152,6 +167,9 @@ def compare_orders(old_orders, new_orders):
 # Main script logic
 print(color_text("\n> Start retrieving the information. Please be patient...\n", '94'))
 
+# Initialize Telegram notifier
+telegram = TelegramNotifier()
+
 code_verifier, code_challenge = generate_code_verifier_and_challenge()
 
 if os.path.exists(TOKEN_FILE):
@@ -202,9 +220,17 @@ if old_orders:
         for diff in differences:
             print(diff)
         save_orders_to_file(detailed_new_orders)
+
+        # Send Telegram notification if configured
+        if telegram.enabled:
+            telegram_message = telegram.format_order_changes(differences)
+            if telegram.send_message(telegram_message):
+                print(color_text("\n> Telegram notification sent successfully", '92'))
+            else:
+                print(color_text("\n> Failed to send Telegram notification", '91'))
     else:
         print(color_text("No differences found.", '90'))
-    
+
 else:
     # ask user if they want to save the new orders to a file for comparison next time
     if input(color_text("Would you like to save the order information to a file for future comparison? (y/n): ", '93')).lower() == 'y':
